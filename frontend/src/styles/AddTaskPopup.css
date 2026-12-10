@@ -1,0 +1,269 @@
+.popup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 6, 13, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.popup-dialog {
+  width: 100%;
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.popup-header {
+  margin-bottom: 18px;
+}
+
+.popup-header h2 {
+  margin: 0;
+}
+
+.popup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.popup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.popup-field > span {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+.popup-field input,
+.popup-field textarea,
+.popup-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+
+.popup-field textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.popup-field input:focus,
+.popup-field textarea:focus,
+.popup-field select:focus {
+  outline: 2px solid var(--accent-border);
+  border-color: var(--accent);
+}
+
+.popup-row {
+  display: flex;
+  gap: 12px;
+}
+
+.popup-file-input-hidden {
+  display: none;
+}
+
+.popup-attachment-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.popup-file-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup-file-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.popup-file-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.popup-file-hint {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.popup-file-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--social-bg);
+}
+
+.popup-file-item.is-removed {
+  opacity: 0.55;
+}
+
+.popup-file-item.is-removed .popup-file-name {
+  text-decoration: line-through;
+}
+
+.popup-file-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.popup-file-name {
+  font-size: 13px;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popup-file-size {
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.popup-file-remove {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.popup-file-remove:hover:not(:disabled) {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.popup-file-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.popup-upload-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.popup-upload-status-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.popup-upload-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.popup-upload-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.popup-error {
+  font-size: 13px;
+  color: #ef4444;
+}
+
+.popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.popup-btn {
+  padding: 8px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.popup-btn-cancel {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.popup-btn-cancel:hover:not(:disabled) {
+  background: var(--social-bg);
+  color: var(--text-h);
+}
+
+.popup-btn-save {
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.popup-btn-save:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 480px) {
+  .popup-row {
+    flex-direction: column;
+  }
+}
