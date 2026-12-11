@@ -1,5 +1,29 @@
+# Dependencies
 node_modules
-npm-debug.log
+npm-debug.log*
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
+
+# Git
 .git
-coverage
+.gitignore
+
+# Logs
+logs/
+*.log
+
+# Tests and coverage
+coverage/
+test/
+tests/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
