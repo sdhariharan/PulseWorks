@@ -1,0 +1,29 @@
+name: To execute backend tests
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: /backend
+
+      steps:
+        - name: Checking into the repo
+          uses: actions/checkout@v4
+
+        - name: Set up node version
+          uses: actions/setup-node@v4
+          with:
+            node-version "26"
+
+        - name: Install dependencies
+          run: npm CI
+
+        - name: Run the test
+          run: npm test
