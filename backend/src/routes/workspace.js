@@ -172,7 +172,7 @@ router.get("/:workspaceId/members", async (req, res) => {
         }
 
         const memberMappings = await WorkspaceUserMap.find({ workspaceId })
-            .populate("userId", "name email")
+            .populate("userId", "name email avatar")
             .lean();
 
         const members = memberMappings.map((mapping) => {
@@ -183,9 +183,12 @@ router.get("/:workspaceId/members", async (req, res) => {
                     : null;
 
             return {
-                userId: user?._id ?? mapping.userId,
-                name: user?.name || "",
+                userId: user?._id ?? mapping.userId ?? null,
+                mappingId: mapping._id,
+                name: user?.name || (user ? "" : "Unknown User"),
                 email: user?.email || "",
+                avatar: user?.avatar || "",
+                isMissing: !user,
                 role: mapping.role,
                 workspaceId: mapping.workspaceId
             };
@@ -378,7 +381,7 @@ router.post("/:workspaceId", async (req, res) => {
 
         const newUser = await User.findOne({
             email: normalizedEmail
-        }).select("_id email");
+        }).select("_id name email avatar");
 
         if (!newUser) {
             logger.warn("Add workspace member failed: user not found", {
@@ -464,7 +467,9 @@ router.post("/:workspaceId", async (req, res) => {
 
             member: {
                 userId: newUser._id,
+                name: newUser.name || "",
                 email: newUser.email,
+                avatar: newUser.avatar || "",
                 role: newMembership.role,
                 workspaceId: newMembership.workspaceId
             }

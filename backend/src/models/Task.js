@@ -56,6 +56,12 @@ const taskSchema = new mongoose.Schema({
         required: true,
         trim: true
     },
+    ownerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: false,
+        default: null
+    },
     status: {
         type: String,
         enum: ['To do', 'Complete'],

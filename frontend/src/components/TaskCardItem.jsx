@@ -5,12 +5,15 @@ import {
     isImageAttachment,
 } from "../utils/attachments";
 import { normalizeTaskStatus } from "../utils/tasks";
+import { resolveTaskOwner } from "../utils/users";
+import UserAvatar from "./UserAvatar";
 
 /**
  * Reusable task card displaying title, status, description, attachments, and permitted actions.
  */
 const TaskCardItem = ({
     task,
+    users = [],
     canModify = true,
     isDeleting = false,
     onStatusChange,
@@ -23,6 +26,10 @@ const TaskCardItem = ({
     const attachments = Array.isArray(task.attachments)
         ? task.attachments
         : [];
+    const ownerInfo = resolveTaskOwner(task, users);
+    const ownerTooltip = ownerInfo.email
+        ? `${ownerInfo.name} (${ownerInfo.email})`
+        : ownerInfo.name;
 
     return (
         <article className="task-card">
@@ -127,7 +134,22 @@ const TaskCardItem = ({
             )}
 
             <div className="task-card-footer">
-                <p className="task-meta">Owner: {task.owner}</p>
+                <div
+                    className={`task-owner-chip ${
+                        ownerInfo.isMissing ? "is-missing" : ""
+                    }`}
+                    title={ownerTooltip}
+                >
+                    <UserAvatar
+                        name={ownerInfo.name}
+                        email={ownerInfo.email}
+                        avatar={ownerInfo.avatar}
+                        seed={ownerInfo._id || ownerInfo.name}
+                        size="xs"
+                        isMissing={ownerInfo.isMissing}
+                    />
+                    <span className="task-owner-name">{ownerInfo.name}</span>
+                </div>
 
                 <div className="task-card-actions">
                     <button

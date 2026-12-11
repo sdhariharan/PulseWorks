@@ -22,6 +22,11 @@ const userSchema = new mongoose.Schema(
             type: String,
             enum: ["admin", "member"],
             default: "member"
+        },
+        avatar: {
+            type: String,
+            default: "",
+            trim: true
         }
 
     }

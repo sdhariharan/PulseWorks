@@ -354,9 +354,169 @@
   border-color: var(--border);
 }
 
+/* User Avatars */
+.user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+  border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+.user-avatar-xs {
+  width: 24px;
+  height: 24px;
+  font-size: 10.5px;
+}
+
+.user-avatar-sm {
+  width: 30px;
+  height: 30px;
+  font-size: 11.5px;
+}
+
+.user-avatar-md {
+  width: 38px;
+  height: 38px;
+  font-size: 13.5px;
+}
+
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.user-avatar-initials {
+  line-height: 1;
+}
+
+/* Task Card Owner Chip */
+.task-owner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-owner-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-owner-chip.is-missing .task-owner-name {
+  color: var(--text);
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* Users Directory & Member Cards */
+.users-search-wrap {
+  width: 100%;
+  max-width: 280px;
+}
+
+.users-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+
+.users-search-input:focus {
+  outline: 2px solid var(--accent-border);
+  border-color: var(--accent);
+}
+
+.users-error-box {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.users-error-box .task-error {
+  margin-top: 0;
+}
+
+.user-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.user-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.user-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.user-card-text h2 {
+  margin: 0;
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-card-email {
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.owner-select-you-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  flex-shrink: 0;
+}
+
 @media (max-width: 600px) {
   .tasks-header {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .users-search-wrap {
+    max-width: 100%;
+  }
+
+  .task-card-footer {
+    flex-wrap: wrap;
   }
 }

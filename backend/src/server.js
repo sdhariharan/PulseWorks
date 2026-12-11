@@ -10,6 +10,7 @@ import morgan from "morgan";
 
 import taskrouter from "./routes/tasks.js";
 import authRouter from "./routes/auth.js";
+import usersRouter from "./routes/users.js";
 import workspaceRouter from "./routes/workspace.js";
 import aiRouter from "./routes/ai.js";
 
@@ -135,6 +136,8 @@ app.use(
 );
 
 app.use("/api/auth", authRouter);
+
+app.use("/api/users", requireAuth, usersRouter);
 
 app.use(
     "/api/ai",

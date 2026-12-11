@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { taskApi } from "../api";
+import { taskApi, userApi } from "../api";
 import AddTaskPopup from "./AddTaskPopup";
 import AiAnalysePopup from "./AiAnalysePopup";
 import TaskCardItem from "./TaskCardItem";
 import { normalizeTaskStatus } from "../utils/tasks";
 import "../styles/Card.css";
-
-const OWNERS = ["Hariharan", "Elavarasan", "Sanjay"];
 
 const FILTER_OPTIONS = [
     { id: "all", label: "All" },
@@ -41,20 +39,73 @@ const Card = () => {
     const [saveError, setSaveError] = useState("");
     const [deletingTaskId, setDeletingTaskId] = useState(null);
     const [analysingTask, setAnalysingTask] = useState(null);
+    const [users, setUsers] = useState([]);
+    const [usersLoading, setUsersLoading] = useState(() => Boolean(token));
+    const [usersError, setUsersError] = useState("");
+
+    const loadUsers = useCallback(async () => {
+        if (!token) {
+            setUsers([]);
+            setUsersLoading(false);
+            return;
+        }
+
+        setUsersLoading(true);
+        try {
+            const fetchedUsers = await userApi.getUsers();
+            setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
+            setUsersError("");
+        } catch (err) {
+            console.error("Failed to load users:", err);
+            setUsersError(
+                err.response?.status === 401
+                    ? "Authentication failed. Please log in again."
+                    : err.response?.data?.message ||
+                          "Failed to load registered users."
+            );
+        } finally {
+            setUsersLoading(false);
+        }
+    }, [token]);
 
     useEffect(() => {
         if (!token) {
             return;
         }
 
+        let active = true;
+
+        userApi
+            .getUsers()
+            .then((fetchedUsers) => {
+                if (!active) return;
+                setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
+                setUsersError("");
+            })
+            .catch((err) => {
+                if (!active) return;
+                console.error("Failed to load users:", err);
+                setUsersError(
+                    err.response?.status === 401
+                        ? "Authentication failed. Please log in again."
+                        : err.response?.data?.message ||
+                              "Failed to load registered users."
+                );
+            })
+            .finally(() => {
+                if (active) setUsersLoading(false);
+            });
+
         taskApi
             .getTasks()
             .then((tasks) => {
+                if (!active) return;
                 const list = Array.isArray(tasks) ? tasks : [];
                 setData(list.filter(isPersonalTask));
                 setError("");
             })
             .catch((err) => {
+                if (!active) return;
                 console.error("Failed to load tasks:", err);
 
                 if (err.response?.status === 401) {
@@ -64,8 +115,12 @@ const Card = () => {
                 }
             })
             .finally(() => {
-                setLoading(false);
+                if (active) setLoading(false);
             });
+
+        return () => {
+            active = false;
+        };
     }, [token]);
 
     const handleOpenAddPopup = () => {
@@ -94,6 +149,7 @@ const Card = () => {
         title,
         description,
         owner,
+        ownerId,
         status,
         visibility = "personal",
         workspaceId,
@@ -114,6 +170,7 @@ const Card = () => {
             title,
             description,
             owner,
+            ...(ownerId ? { ownerId } : {}),
             status,
             visibility,
             ...(visibility === "collaborate" ? { workspaceId } : {}),
@@ -321,7 +378,10 @@ const Card = () => {
                     key={editingTask?._id ?? editingTask?.id ?? "new-task"}
                     onClose={handleClosePopup}
                     onSave={handleSaveTask}
-                    owners={OWNERS}
+                    owners={users}
+                    ownersLoading={usersLoading}
+                    ownersError={usersError}
+                    onRetryOwners={loadUsers}
                     workspaces={workspaces}
                     workspacesLoading={workspacesLoading}
                     onFetchWorkspaces={refreshWorkspaces}
@@ -366,6 +426,7 @@ const Card = () => {
                         <TaskCardItem
                             key={taskId}
                             task={task}
+                            users={users}
                             canModify
                             isDeleting={deletingTaskId === taskId}
                             onStatusChange={handleStatusChange}

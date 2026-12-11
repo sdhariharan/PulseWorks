@@ -13,6 +13,7 @@ export const AUTH_API_URL = `${API_BASE_URL}/auth`;
 export const TASK_API_URL = `${API_BASE_URL}/task`;
 export const AI_API_URL = `${API_BASE_URL}/ai`;
 export const WORKSPACE_API_URL = `${API_BASE_URL}/workspace`;
+export const USERS_API_URL = `${API_BASE_URL}/users`;
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
@@ -145,6 +146,15 @@ export const workspaceApi = {
         apiClient
             .post(`/workspace/${workspaceId}`, payload)
             .then((res) => res.data),
+};
+
+export const userApi = {
+    getUsers: (search = "") => {
+        const trimmed = typeof search === "string" ? search.trim() : "";
+        return apiClient
+            .get("/users", trimmed ? { params: { search: trimmed } } : undefined)
+            .then((res) => res.data?.users ?? res.data ?? []);
+    },
 };
 
 export const fetchTasks = taskApi.getTasks;

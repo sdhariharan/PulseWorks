@@ -3,6 +3,7 @@ import bcrypt from "bcrypt"
 import User from "../models/User.js"
 import jwt from "jsonwebtoken"
 import logger from "../config/logger.js"
+import { sanitizeUser } from "../utils/userHelpers.js"
 
 const router = Router();
 router.post("/signup", async (req, res) => {
@@ -36,7 +37,7 @@ router.post("/signup", async (req, res) => {
         });
         return res.status(201).json({
             message: "Account Created",
-            user,
+            user: sanitizeUser(user),
         });
     } catch (err) {
         if (err?.code === 11000) {
@@ -95,7 +96,7 @@ router.post("/login", async (req, res) => {
             userId: String(user.id),
             email: user.email,
         });
-        return res.json({ token, user });
+        return res.json({ token, user: sanitizeUser(user) });
     } catch (err) {
         logger.error("Failed to sign in", {
             email,

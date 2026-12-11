@@ -2,7 +2,13 @@ import { Router } from "express";
 import mongoose from "mongoose";
 
 import Task from "../models/Task.js";
+import User from "../models/User.js";
 import WorkspaceUserMap from "../models/WorkspaceUserMap.js";
+import {
+    SAFE_USER_PROJECTION,
+    enrichTasksWithOwners,
+    isObjectIdString,
+} from "../utils/userHelpers.js";
 
 import {
     deleteCloudinaryAttachments,
@@ -231,6 +237,108 @@ const canModifyTask = async (task, userId) => {
     };
 };
 
+// --------------------------------------------------
+// HELPER: Resolve owner & ownerId against registered users
+// --------------------------------------------------
+
+const createHttpError = (statusCode, message) => {
+    const err = new Error(message);
+    err.statusCode = statusCode;
+    return err;
+};
+
+const resolveOwnerAssignment = async ({
+    owner,
+    ownerId,
+    visibility,
+    workspaceId,
+}) => {
+    const hasOwnerId =
+        ownerId !== undefined &&
+        ownerId !== null &&
+        String(ownerId).trim() !== "";
+
+    if (hasOwnerId) {
+        const trimmedOwnerId = String(ownerId).trim();
+        if (!mongoose.isValidObjectId(trimmedOwnerId)) {
+            throw createHttpError(400, "Invalid owner ID");
+        }
+
+        if (mongoose.connection.readyState === 1) {
+            const ownerUser = await User.findById(trimmedOwnerId)
+                .select(SAFE_USER_PROJECTION)
+                .lean();
+
+            if (!ownerUser) {
+                throw createHttpError(400, "Selected owner user not found");
+            }
+
+            if (visibility === "collaborate" && workspaceId) {
+                const isMember = await WorkspaceUserMap.exists({
+                    userId: ownerUser._id,
+                    workspaceId,
+                });
+                if (!isMember) {
+                    throw createHttpError(
+                        400,
+                        "Selected owner must be a member of this workspace"
+                    );
+                }
+            }
+
+            return {
+                owner: ownerUser.name || ownerUser.email,
+                ownerId: ownerUser._id,
+            };
+        }
+
+        return {
+            owner:
+                typeof owner === "string" && owner.trim()
+                    ? owner.trim()
+                    : trimmedOwnerId,
+            ownerId: trimmedOwnerId,
+        };
+    }
+
+    if (typeof owner === "string") {
+        const trimmedOwner = owner.trim();
+        if (
+            isObjectIdString(trimmedOwner) &&
+            mongoose.connection.readyState === 1
+        ) {
+            const ownerUser = await User.findById(trimmedOwner)
+                .select(SAFE_USER_PROJECTION)
+                .lean();
+            if (ownerUser) {
+                if (visibility === "collaborate" && workspaceId) {
+                    const isMember = await WorkspaceUserMap.exists({
+                        userId: ownerUser._id,
+                        workspaceId,
+                    });
+                    if (!isMember) {
+                        throw createHttpError(
+                            400,
+                            "Selected owner must be a member of this workspace"
+                        );
+                    }
+                }
+                return {
+                    owner: ownerUser.name || ownerUser.email,
+                    ownerId: ownerUser._id,
+                };
+            }
+        }
+
+        return {
+            owner: trimmedOwner,
+            ownerId: null,
+        };
+    }
+
+    return null;
+};
+
 
 // --------------------------------------------------
 // GET ALL TASKS
@@ -260,12 +368,14 @@ router.get("/", async (req, res) => {
             ],
         });
 
+        const enrichedTasks = await enrichTasksWithOwners(tasks);
+
         logger.info("Fetched tasks", {
             userId,
-            count: tasks.length,
+            count: enrichedTasks.length,
         });
 
-        return res.json(tasks);
+        return res.json(enrichedTasks);
 
     } catch (err) {
 
@@ -331,12 +441,14 @@ router.get("/:id", async (req, res) => {
             });
         }
 
+        const enrichedTask = await enrichTasksWithOwners(task);
+
         logger.info("Fetched task", {
             taskId: String(task._id),
             userId,
         });
 
-        return res.json(task);
+        return res.json(enrichedTask);
 
     } catch (err) {
 
@@ -365,6 +477,7 @@ router.post("/", parseTaskAttachments, async (req, res) => {
         description = "",
         status = "To do",
         owner,
+        ownerId,
         visibility = "personal",
         workspaceId,
     } = req.body || {};
@@ -450,12 +563,20 @@ router.post("/", parseTaskAttachments, async (req, res) => {
             selectedWorkspaceId = workspaceId;
         }
 
+        const resolvedOwner = await resolveOwnerAssignment({
+            owner,
+            ownerId,
+            visibility,
+            workspaceId: selectedWorkspaceId,
+        });
+
         // Create task document.
         const taskDoc = new Task({
             title,
             description,
             status,
-            owner,
+            owner: resolvedOwner ? resolvedOwner.owner : owner,
+            ownerId: resolvedOwner ? resolvedOwner.ownerId : null,
 
             userId,
 
@@ -484,6 +605,8 @@ router.post("/", parseTaskAttachments, async (req, res) => {
             });
 
             const createdTask = await taskDoc.save();
+            const enrichedCreatedTask =
+                await enrichTasksWithOwners(createdTask);
 
             logger.info("[DB] task saved", {
                 taskId: String(createdTask._id),
@@ -502,7 +625,7 @@ router.post("/", parseTaskAttachments, async (req, res) => {
                     workspaceIdStr,
                     "task_created",
                     {
-                        task: createdTask,
+                        task: enrichedCreatedTask,
                         workspaceId: workspaceIdStr,
                     }
                 );
@@ -510,7 +633,7 @@ router.post("/", parseTaskAttachments, async (req, res) => {
 
             return res.status(201).json({
                 message: "Task created successfully",
-                task: createdTask,
+                task: enrichedCreatedTask,
             });
 
         } catch (err) {
@@ -607,7 +730,6 @@ router.put("/:id", parseTaskAttachments, async (req, res) => {
             "title",
             "description",
             "status",
-            "owner",
         ];
 
         allowedUpdateFields.forEach((field) => {
@@ -685,6 +807,22 @@ router.put("/:id", parseTaskAttachments, async (req, res) => {
                 }
 
                 task.workspaceId = newWorkspaceId;
+            }
+        }
+
+        // Update owner / ownerId after visibility & workspaceId are resolved.
+        if (Object.hasOwn(body, "owner") || Object.hasOwn(body, "ownerId")) {
+            const resolvedOwner = await resolveOwnerAssignment({
+                owner: Object.hasOwn(body, "owner") ? body.owner : undefined,
+                ownerId: Object.hasOwn(body, "ownerId")
+                    ? body.ownerId
+                    : undefined,
+                visibility: task.visibility,
+                workspaceId: task.workspaceId,
+            });
+            if (resolvedOwner) {
+                task.owner = resolvedOwner.owner;
+                task.ownerId = resolvedOwner.ownerId;
             }
         }
 
@@ -790,6 +928,8 @@ router.put("/:id", parseTaskAttachments, async (req, res) => {
             );
         }
 
+        const enrichedUpdatedTask = await enrichTasksWithOwners(savedTask);
+
         if (currentVisibility === "collaborate" && currentWorkspaceId) {
             const eventName =
                 previousVisibility === "collaborate" &&
@@ -798,7 +938,7 @@ router.put("/:id", parseTaskAttachments, async (req, res) => {
                     : "task_created";
 
             broadcastWorkspaceTaskEvent(req, currentWorkspaceId, eventName, {
-                task: savedTask,
+                task: enrichedUpdatedTask,
                 workspaceId: currentWorkspaceId,
             });
         }
@@ -812,7 +952,7 @@ router.put("/:id", parseTaskAttachments, async (req, res) => {
 
         return res.json({
             message: "Updated successfully",
-            updatedtask: savedTask,
+            updatedtask: enrichedUpdatedTask,
         });
 
     } catch (err) {

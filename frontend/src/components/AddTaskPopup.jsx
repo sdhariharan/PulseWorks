@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { workspaceApi } from "../api";
 import {
     ALLOWED_ATTACHMENT_ACCEPT,
     MAX_ATTACHMENTS_PER_TASK,
@@ -6,27 +7,27 @@ import {
     formatFileSize,
     validateAttachmentFile,
 } from "../utils/attachments";
+import {
+    getCurrentStoredUser,
+    normalizeUserOption,
+    resolveTaskOwner,
+} from "../utils/users";
+import OwnerSelect from "./OwnerSelect";
 import "../styles/AddTaskPopup.css";
 
 const DEFAULT_STATUS = "To do";
 
-const getStoredUserName = () => {
-    try {
-        const raw = localStorage.getItem("user");
-        const parsed = raw ? JSON.parse(raw) : null;
-        return parsed?.name?.trim() || "";
-    } catch {
-        return "";
-    }
-};
-
 /**
- * Modal popup for creating or editing a task with visibility, workspace selection, and optional file attachments.
+ * Modal popup for creating or editing a task with searchable user ownership,
+ * visibility, workspace selection, and optional file attachments.
  */
 const AddTaskPopup = ({
     onClose,
     onSave,
     owners = [],
+    ownersLoading = false,
+    ownersError = "",
+    onRetryOwners,
     workspaces = [],
     workspacesLoading = false,
     onFetchWorkspaces,
@@ -39,24 +40,22 @@ const AddTaskPopup = ({
     initialTask = null,
 }) => {
     const isEditMode = Boolean(initialTask);
-    const storedUserName = getStoredUserName();
-    const ownerOptions = Array.from(
-        new Set(
-            [
-                ...(storedUserName ? [storedUserName] : []),
-                ...owners,
-                ...(initialTask?.owner ? [initialTask.owner] : []),
-            ].filter(Boolean)
-        )
+    const currentUser = useMemo(() => getCurrentStoredUser(), []);
+
+    const normalizedPropOwners = useMemo(
+        () =>
+            (Array.isArray(owners) ? owners : [])
+                .map(normalizeUserOption)
+                .filter(Boolean),
+        [owners]
     );
 
     const [title, setTitle] = useState(initialTask?.title ?? "");
     const [description, setDescription] = useState(
         initialTask?.description ?? ""
     );
-    const [owner, setOwner] = useState(
-        initialTask?.owner ?? ownerOptions[0] ?? ""
-    );
+    const [pickedOwner, setPickedOwner] = useState(null);
+
     const [status, setStatus] = useState(
         initialTask?.status ?? DEFAULT_STATUS
     );
@@ -68,11 +67,150 @@ const AddTaskPopup = ({
             ? String(initialTask.workspaceId)
             : String(defaultWorkspaceId || "")
     );
+
+    const [workspaceMembersMap, setWorkspaceMembersMap] = useState({});
+    const [workspaceMembersLoading, setWorkspaceMembersLoading] =
+        useState(false);
+    const [workspaceMembersError, setWorkspaceMembersError] = useState("");
+
     const [scopeError, setScopeError] = useState("");
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [removedAttachmentIds, setRemovedAttachmentIds] = useState([]);
     const [attachmentError, setAttachmentError] = useState("");
     const fileInputRef = useRef(null);
+
+    const loadMembersForWorkspace = useCallback(async (targetWorkspaceId) => {
+        if (!targetWorkspaceId) return;
+        setWorkspaceMembersLoading(true);
+        setWorkspaceMembersError("");
+        try {
+            const data = await workspaceApi.getWorkspaceMembers(
+                targetWorkspaceId
+            );
+            const normalized = (
+                Array.isArray(data?.members) ? data.members : []
+            )
+                .map(normalizeUserOption)
+                .filter(Boolean);
+            setWorkspaceMembersMap((prev) => ({
+                ...prev,
+                [targetWorkspaceId]: normalized,
+            }));
+        } catch (err) {
+            console.error("Failed to load workspace members:", err);
+            setWorkspaceMembersError(
+                err.response?.data?.message ||
+                    "Failed to load workspace members."
+            );
+        } finally {
+            setWorkspaceMembersLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (
+            lockScope ||
+            visibility !== "collaborate" ||
+            !workspaceId ||
+            workspaceMembersMap[workspaceId]
+        ) {
+            return;
+        }
+
+        let active = true;
+        workspaceApi
+            .getWorkspaceMembers(workspaceId)
+            .then((data) => {
+                if (!active) return;
+                const normalized = (
+                    Array.isArray(data?.members) ? data.members : []
+                )
+                    .map(normalizeUserOption)
+                    .filter(Boolean);
+                setWorkspaceMembersMap((prev) => ({
+                    ...prev,
+                    [workspaceId]: normalized,
+                }));
+                setWorkspaceMembersError("");
+            })
+            .catch((err) => {
+                if (!active) return;
+                console.error("Failed to load workspace members:", err);
+                setWorkspaceMembersError(
+                    err.response?.data?.message ||
+                        "Failed to load workspace members."
+                );
+            })
+            .finally(() => {
+                if (active) setWorkspaceMembersLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [lockScope, visibility, workspaceId, workspaceMembersMap]);
+
+    const useWorkspaceMemberList =
+        !lockScope && visibility === "collaborate" && Boolean(workspaceId);
+
+    const activeOwners = useMemo(() => {
+        if (useWorkspaceMemberList) {
+            return workspaceMembersMap[workspaceId] || [];
+        }
+        return normalizedPropOwners;
+    }, [
+        useWorkspaceMemberList,
+        workspaceMembersMap,
+        workspaceId,
+        normalizedPropOwners,
+    ]);
+
+    const activeOwnersLoading = useWorkspaceMemberList
+        ? workspaceMembersLoading
+        : ownersLoading;
+    const activeOwnersError = useWorkspaceMemberList
+        ? workspaceMembersError
+        : ownersError;
+    const handleRetryActiveOwners = useWorkspaceMemberList
+        ? () => loadMembersForWorkspace(workspaceId)
+        : onRetryOwners;
+
+    const effectiveOwner = useMemo(() => {
+        if (pickedOwner) {
+            return pickedOwner;
+        }
+
+        const validUsers = activeOwners.filter((u) => !u.isMissing);
+
+        if (isEditMode && initialTask) {
+            return resolveTaskOwner(initialTask, validUsers);
+        }
+
+        const selfMatch =
+            (currentUser?._id &&
+                validUsers.find(
+                    (u) => u._id === String(currentUser._id)
+                )) ||
+            (currentUser?.email &&
+                validUsers.find(
+                    (u) =>
+                        u.email.toLowerCase() ===
+                        currentUser.email.toLowerCase()
+                ));
+
+        if (selfMatch) return selfMatch;
+        if (validUsers.length > 0) return validUsers[0];
+
+        return {
+            _id: currentUser?._id ? String(currentUser._id) : "",
+            name: currentUser?.name?.trim() || "",
+            isMissing: false,
+        };
+    }, [pickedOwner, activeOwners, isEditMode, initialTask, currentUser]);
+
+    const ownerId = effectiveOwner?._id || "";
+    const ownerName = effectiveOwner?.name || "";
+    const isMissingOwner = Boolean(effectiveOwner?.isMissing);
 
     const existingAttachments = initialTask?.attachments || [];
     const activeExistingCount = existingAttachments.filter(
@@ -89,6 +227,18 @@ const AddTaskPopup = ({
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isSaving, onClose]);
+
+    const handleOwnerChange = (selectedUser) => {
+        if (!selectedUser) return;
+        setPickedOwner({
+            _id: selectedUser._id || "",
+            name: selectedUser.name || selectedUser.email || "",
+            email: selectedUser.email || "",
+            avatar: selectedUser.avatar || "",
+            isMissing: false,
+        });
+        setScopeError("");
+    };
 
     const handleFileSelect = (e) => {
         const incomingFiles = Array.from(e.target.files || []);
@@ -116,7 +266,10 @@ const AddTaskPopup = ({
                 continue;
             }
 
-            if (activeExistingCount + nextFiles.length >= MAX_ATTACHMENTS_PER_TASK) {
+            if (
+                activeExistingCount + nextFiles.length >=
+                MAX_ATTACHMENTS_PER_TASK
+            ) {
                 validationErrors.push(
                     `You can attach up to ${MAX_ATTACHMENTS_PER_TASK} files per task.`
                 );
@@ -143,7 +296,10 @@ const AddTaskPopup = ({
         const idStr = String(attachmentId);
         setRemovedAttachmentIds((prev) => {
             if (prev.includes(idStr)) {
-                if (activeExistingCount + selectedFiles.length >= MAX_ATTACHMENTS_PER_TASK) {
+                if (
+                    activeExistingCount + selectedFiles.length >=
+                    MAX_ATTACHMENTS_PER_TASK
+                ) {
                     setAttachmentError(
                         `You can attach up to ${MAX_ATTACHMENTS_PER_TASK} files per task.`
                     );
@@ -171,9 +327,23 @@ const AddTaskPopup = ({
         }
     };
 
+    const handleWorkspaceChange = (nextWorkspaceId) => {
+        setWorkspaceId(nextWorkspaceId);
+        setScopeError("");
+        setPickedOwner(null);
+        if (!lockScope && nextWorkspaceId && !workspaceMembersMap[nextWorkspaceId]) {
+            setWorkspaceMembersLoading(true);
+        }
+    };
+
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!title.trim() || isSaving) return;
+
+        if (!ownerName.trim() && !ownerId) {
+            setScopeError("Please select an owner for this task.");
+            return;
+        }
 
         if (visibility === "collaborate" && !workspaceId) {
             setScopeError("Please select a workspace for collaborative tasks.");
@@ -185,7 +355,8 @@ const AddTaskPopup = ({
         const savePayload = {
             title: title.trim(),
             description: description.trim(),
-            owner,
+            owner: ownerName.trim() || ownerId,
+            ...(ownerId ? { ownerId } : {}),
             status,
             visibility,
             files: selectedFiles,
@@ -248,20 +419,20 @@ const AddTaskPopup = ({
                     </label>
 
                     <div className="popup-row">
-                        <label className="popup-field">
+                        <div className="popup-field">
                             <span>Owner</span>
-                            <select
-                                value={owner}
-                                onChange={(e) => setOwner(e.target.value)}
+                            <OwnerSelect
+                                users={activeOwners}
+                                selectedOwnerId={ownerId}
+                                selectedOwnerName={ownerName}
+                                isMissingOwner={isMissingOwner}
+                                onChange={handleOwnerChange}
+                                loading={activeOwnersLoading}
+                                error={activeOwnersError}
+                                onRetry={handleRetryActiveOwners}
                                 disabled={isSaving}
-                            >
-                                {ownerOptions.map((name) => (
-                                    <option key={name} value={name}>
-                                        {name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                            />
+                        </div>
 
                         <label className="popup-field">
                             <span>Status</span>
@@ -296,10 +467,9 @@ const AddTaskPopup = ({
                                 <span>Workspace</span>
                                 <select
                                     value={workspaceId}
-                                    onChange={(e) => {
-                                        setWorkspaceId(e.target.value);
-                                        setScopeError("");
-                                    }}
+                                    onChange={(e) =>
+                                        handleWorkspaceChange(e.target.value)
+                                    }
                                     disabled={
                                         isSaving ||
                                         lockScope ||
@@ -345,7 +515,8 @@ const AddTaskPopup = ({
                                 onChange={handleFileSelect}
                                 disabled={
                                     isSaving ||
-                                    totalAttachmentCount >= MAX_ATTACHMENTS_PER_TASK
+                                    totalAttachmentCount >=
+                                        MAX_ATTACHMENTS_PER_TASK
                                 }
                             />
                             <button
@@ -354,7 +525,8 @@ const AddTaskPopup = ({
                                 onClick={() => fileInputRef.current?.click()}
                                 disabled={
                                     isSaving ||
-                                    totalAttachmentCount >= MAX_ATTACHMENTS_PER_TASK
+                                    totalAttachmentCount >=
+                                        MAX_ATTACHMENTS_PER_TASK
                                 }
                             >
                                 Select file
@@ -493,6 +665,7 @@ const AddTaskPopup = ({
                             disabled={
                                 isSaving ||
                                 !title.trim() ||
+                                (!ownerName.trim() && !ownerId) ||
                                 (visibility === "collaborate" && !workspaceId)
                             }
                         >

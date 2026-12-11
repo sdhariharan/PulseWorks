@@ -6,15 +6,15 @@ import AddMemberPopup from "./AddMemberPopup";
 import AddTaskPopup from "./AddTaskPopup";
 import AiAnalysePopup from "./AiAnalysePopup";
 import TaskCardItem from "./TaskCardItem";
+import UserAvatar from "./UserAvatar";
 import {
     getTaskId,
     normalizeTaskStatus,
     removeTaskById,
     upsertTaskById,
 } from "../utils/tasks";
+import { normalizeUserOption } from "../utils/users";
 import "../styles/Card.css";
-
-const FALLBACK_OWNERS = ["Hariharan", "Elavarasan", "Sanjay"];
 
 const FILTER_OPTIONS = [
     { id: "all", label: "All" },
@@ -269,14 +269,9 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
         };
     }, [workspaceId]);
 
-    const memberOwners = Array.from(
-        new Set(
-            [
-                ...members.map((m) => m.name || m.email),
-                ...FALLBACK_OWNERS,
-            ].filter(Boolean)
-        )
-    );
+    const normalizedMembers = members
+        .map(normalizeUserOption)
+        .filter(Boolean);
 
     const handleOpenAddTask = () => {
         if (!isAdmin) return;
@@ -306,6 +301,7 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
         title,
         description,
         owner,
+        ownerId,
         status,
         files = [],
         removeAttachmentIds = [],
@@ -320,6 +316,7 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
             title,
             description,
             owner,
+            ...(ownerId ? { ownerId } : {}),
             status,
             visibility: "collaborate",
             workspaceId,
@@ -611,6 +608,7 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
                                 <TaskCardItem
                                     key={taskId}
                                     task={task}
+                                    users={normalizedMembers}
                                     canModify={isAdmin}
                                     isDeleting={deletingTaskId === taskId}
                                     onStatusChange={handleStatusChange}
@@ -644,13 +642,34 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
 
                     <div className="tasks-grid">
                         {members.map((member) => {
-                            const memberId = member.userId ?? member.email;
+                            const memberId =
+                                member.userId ??
+                                member.mappingId ??
+                                member.email;
+                            const displayName = member.isMissing
+                                ? "Unknown User"
+                                : member.name || member.email || "Unknown User";
                             return (
                                 <article key={memberId} className="task-card">
                                     <div className="task-card-header">
-                                        <h2>
-                                            {member.name || member.email}
-                                        </h2>
+                                        <div className="user-card-identity">
+                                            <UserAvatar
+                                                name={displayName}
+                                                email={member.email}
+                                                avatar={member.avatar}
+                                                seed={memberId}
+                                                size="md"
+                                                isMissing={member.isMissing}
+                                            />
+                                            <div className="user-card-text">
+                                                <h2>{displayName}</h2>
+                                                {member.email && (
+                                                    <p className="user-card-email">
+                                                        {member.email}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
                                         <span
                                             className={`task-status ${
                                                 member.role === "admin"
@@ -661,9 +680,6 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
                                             {formatRoleLabel(member.role)}
                                         </span>
                                     </div>
-                                    <p className="task-meta">
-                                        Email: {member.email}
-                                    </p>
                                 </article>
                             );
                         })}
@@ -680,7 +696,10 @@ const WorkspaceDashboardContent = ({ workspaceId }) => {
                     }
                     onClose={handleCloseTaskPopup}
                     onSave={handleSaveTask}
-                    owners={memberOwners}
+                    owners={normalizedMembers}
+                    ownersLoading={membersLoading}
+                    ownersError={membersError}
+                    onRetryOwners={loadWorkspaceMembers}
                     workspaces={workspaces}
                     defaultVisibility="collaborate"
                     defaultWorkspaceId={workspaceId}
