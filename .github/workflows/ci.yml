@@ -1,0 +1,17 @@
+name: This is my CI file
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sample-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Print something
+        run: echo 'I am printing the message'
+
+      - name: CI checks
+        run: echo 'CI validation goes here'
